@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência e mesmos filtros do projeto
-// Produtos, sem Dashboard. Lista SKU, EAN, descrição e UN. do cadastro
-// e a Nova Descrição sugerida pela regra 1 (nova-descricao.js).
-import { sb, listar, listarTudo, contar } from '../api.js?v=20261226a';
-import * as ui from '../ui.js?v=20261226a';
-import { novaDescricao } from './nova-descricao.js?v=20261226a';
+// Produtos, sem Dashboard, mas com BASE SEPARADA (cadastro_produtos).
+// Editar/Excluir mexem só nessa base, nunca em produtos.
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226b';
+import * as ui from '../ui.js?v=20261226b';
+import { novaDescricao } from './nova-descricao.js?v=20261226b';
 
 const esc = ui.esc;
 
@@ -11,6 +11,10 @@ export async function render(raiz, ctx) {
   ctx.setTitulo('Cadastro de Produtos');
 
   const TAMANHO = 100;
+  const TABELA = 'cadastro_produtos';
+  const TABELA_EANS = 'cadastro_produtos_eans';
+  const podeEditar = ctx.pode('produtos', 'editar');
+  const podeExcluir = ctx.pode('produtos', 'excluir');
 
   const [categorias, subcategorias, familias, marcas] = await Promise.all([
     listar('arm_categorias', { ordem: 'descricao' }),
@@ -36,7 +40,12 @@ export async function render(raiz, ctx) {
       <td class="mono">${esc(p.ean || '—')}</td>
       <td>${esc(p.descricao)}</td>
       <td>${esc(p.unidade)}</td>
-      <td>${esc(novaDescricao(p))}</td>
+      <td>${esc(p.arm_marcas?.descricao || p.marca_fabricante || '—')}</td>
+      <td>${esc(p.nova_descricao || novaDescricao(p))}</td>
+      <td class="acoes">
+        ${podeEditar ? `<button type="button" class="botao-pequeno" data-editar="${esc(p.id)}">Editar</button>` : ''}
+        ${podeExcluir ? `<button type="button" class="botao-pequeno botao-perigo" data-excluir="${esc(p.id)}">Excluir</button>` : ''}
+      </td>
     </tr>`;
   }
 
@@ -89,8 +98,8 @@ export async function render(raiz, ctx) {
       </div>
       <div class="tabela-rolagem"><table id="tabela">
         <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
-          <th>Nova Descrição</th></tr></thead>
-        <tbody><tr><td colspan="5" class="carregando">Carregando…</td></tr></tbody>
+          <th>Marca</th><th>Nova Descrição</th><th></th></tr></thead>
+        <tbody><tr><td colspan="7" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -122,12 +131,13 @@ export async function render(raiz, ctx) {
   function desenhar() {
     corpoTabela.innerHTML = carregados.length
       ? carregados.map(linhaDe).join('')
-      : `<tr><td colspan="5" class="vazio">${
+      : `<tr><td colspan="7" class="vazio">${
         (termoSkuEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
     rotuloTotal.textContent = total;
     botaoMais.hidden = carregados.length >= total;
     botaoMais.textContent = `Carregar mais (${carregados.length} de ${total})`;
+    ligarAcoes();
   }
 
   let buscaId = 0;
@@ -136,7 +146,7 @@ export async function render(raiz, ctx) {
     if (resetar) carregados = [];
 
     const opcoes = {
-      select: 'id, sku, ean, descricao, unidade, ativo, marca_fabricante, arm_marcas(descricao)',
+      select: 'id, sku, ean, descricao, unidade, ativo, marca_id, marca_fabricante, nova_descricao, arm_marcas(descricao)',
       ordem: 'sku',
       limite: TAMANHO,
       offset: carregados.length,
@@ -149,11 +159,11 @@ export async function render(raiz, ctx) {
       if (t) {
         let grupo = `sku.ilike.%${t}%,ean.ilike.%${t}%`;
         try {
-          const { data: secundarios } = await sb.from('produto_eans')
+          const { data: secundarios } = await sb.from(TABELA_EANS)
             .select('produto_id').ilike('ean', `%${t}%`).limit(100);
           const ids = [...new Set((secundarios || []).map((r) => r.produto_id))];
           if (ids.length) grupo += `,id.in.(${ids.join(',')})`;
-        } catch (_) { /* sem produto_eans, busca segue pelo principal */ }
+        } catch (_) { /* sem EANs secundarios, busca segue pelo principal */ }
         opcoes.orGrupos.push(grupo);
       }
     }
@@ -184,8 +194,8 @@ export async function render(raiz, ctx) {
     }
 
     try {
-      corpoTabela.innerHTML = '<tr><td colspan="5" class="carregando">Carregando…</td></tr>';
-      const itens = await listar('produtos', opcoes);
+      corpoTabela.innerHTML = '<tr><td colspan="7" class="carregando">Carregando…</td></tr>';
+      const itens = await listar(TABELA, opcoes);
       if (id !== buscaId) return;
       carregados = resetar ? itens : carregados.concat(itens);
       const filtrosContagem = {};
@@ -193,13 +203,95 @@ export async function render(raiz, ctx) {
       if (opcoes.ilike) filtrosContagem.ilike = opcoes.ilike;
       filtrosContagem.eq = { ...opcoes.eq };
       if (opcoes.in) filtrosContagem.in = opcoes.in;
-      total = await contar('produtos', filtrosContagem);
+      total = await contar(TABELA, filtrosContagem);
       if (id !== buscaId) return;
       desenhar();
     } catch (erro) {
       if (id !== buscaId) return;
-      corpoTabela.innerHTML = `<tr><td colspan="5" class="vazio">${esc(erro.message)}</td></tr>`;
+      corpoTabela.innerHTML = `<tr><td colspan="7" class="vazio">${esc(erro.message)}</td></tr>`;
     }
+  }
+
+
+  function ligarAcoes() {
+    for (const b of corpoTabela.querySelectorAll('[data-editar]')) {
+      b.addEventListener('click', () => {
+        const produto = carregados.find((p) => p.id === b.dataset.editar);
+        if (produto) abrirFormulario(produto);
+      });
+    }
+    for (const b of corpoTabela.querySelectorAll('[data-excluir]')) {
+      b.addEventListener('click', async () => {
+        const produto = carregados.find((p) => p.id === b.dataset.excluir);
+        const nome = produto ? `${produto.sku} - ${produto.descricao}` : 'este produto';
+        if (!window.confirm(`Excluir ${nome} do Cadastro de Produtos?`)) return;
+        try {
+          await excluir(TABELA, b.dataset.excluir);
+          ui.toast('Produto excluído do Cadastro de Produtos.');
+          buscar(true);
+        } catch (erro) { ui.toast(erro.message, 'erro'); }
+      });
+    }
+  }
+
+  function abrirFormulario(registro) {
+    const opcoesMarca = '<option value="">Sem marca</option>' + (marcas || [])
+      .map((m) => `<option value="${esc(m.id)}" ${m.id === registro.marca_id ? 'selected' : ''}>${esc(m.descricao)}</option>`)
+      .join('');
+    const { fechar, corpo } = ui.modal({
+      titulo: 'Editar produto',
+      largura: '760px',
+      corpo: `
+        <form id="form-cadastro-produto">
+          <div class="grade grade-2">
+            ${ui.campoTexto('SKU', 'sku', registro.sku, { obrigatorio: true })}
+            ${ui.campoTexto('EAN', 'ean', registro.ean || '')}
+            ${ui.campoTexto('Descrição', 'descricao', registro.descricao, { obrigatorio: true })}
+            ${ui.campoTexto('Unidade', 'unidade', registro.unidade || 'UN', { obrigatorio: true })}
+            <label class="campo"><span>Marca</span>
+              <select name="marca_id">${opcoesMarca}</select></label>
+            ${ui.campoTexto('Marca fabricante', 'marca_fabricante', registro.marca_fabricante || '')}
+          </div>
+          <label class="campo"><span>Nova Descrição</span>
+            <input type="text" name="nova_descricao"
+              value="${esc(registro.nova_descricao || novaDescricao(registro))}"></label>
+          <label class="campo" style="display:flex;gap:8px;align-items:center">
+            <input type="checkbox" name="ativo" ${registro.ativo === false ? '' : 'checked'}>
+            <span>Ativo</span></label>
+          <div class="linha-acoes" style="margin-top:14px;justify-content:flex-end;gap:8px">
+            <button type="button" class="botao-pequeno" id="cancelar-edicao">Cancelar</button>
+            <button type="submit" class="botao-primario">Salvar</button>
+          </div>
+        </form>`,
+    });
+    corpo.querySelector('#cancelar-edicao').addEventListener('click', fechar);
+    corpo.querySelector('#form-cadastro-produto').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const d = ui.dadosDoForm(ev.target);
+      const botao = ev.target.querySelector('button[type="submit"]');
+      botao.disabled = true;
+      botao.textContent = 'Salvando…';
+      try {
+        await atualizar(TABELA, registro.id, {
+          sku: d.sku,
+          ean: d.ean || null,
+          descricao: d.descricao,
+          unidade: d.unidade || 'UN',
+          marca_id: d.marca_id || null,
+          marca_fabricante: d.marca_fabricante || null,
+          nova_descricao: d.nova_descricao || null,
+          ativo: !!corpo.querySelector('[name="ativo"]').checked,
+          atualizado_em: new Date().toISOString(),
+        });
+        fechar();
+        ui.toast('Produto atualizado no Cadastro de Produtos.');
+        buscar(true);
+      } catch (erro) {
+        ui.toast(erro.message, 'erro');
+        botao.disabled = false;
+        botao.textContent = 'Salvar';
+      }
+    });
   }
 
   botaoMais.addEventListener('click', () => {
