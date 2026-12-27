@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226h';
-import * as ui from '../ui.js?v=20261226h';
-import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261226h';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226i';
+import * as ui from '../ui.js?v=20261226i';
+import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261226i';
 
 const esc = ui.esc;
 
@@ -96,13 +96,14 @@ export async function render(raiz, ctx) {
     const regra = String(regraCadastro(p)).padStart(2, '0');
     const nova = p.nova_descricao || novaDescricao(p);
     const status = statusCorrecao(p.descricao, nova);
-    const classificacao = [p.categoria_descricao, p.subcategoria_descricao, p.familia_descricao]
-      .filter(Boolean).join(' · ');
+    const familia = p.familia_descricao || '';
     return `
     <tr>
       <td class="col-marcar"><div style="display:flex;flex-direction:column;align-items:center;gap:2px"><button type="button" class="marcar" data-regra-linha="${regra}" title="Regra ${regra}">${regra}</button></div></td>
       <td class="mono"><strong>${esc(p.sku)}</strong><br><span class="sub">${esc(p.ean || '—')}</span></td>
-      <td>${esc(p.descricao)}${classificacao ? `<br><span class="sub">${esc(classificacao)}</span>` : ''}</td>
+      <td>${esc(p.categoria_descricao || '—')}</td>
+      <td>${esc(p.subcategoria_descricao || '—')}</td>
+      <td>${esc(p.descricao)}${familia ? `<br><span class="sub">${esc(familia)}</span>` : ''}</td>
       <td>${esc(p.unidade)}</td>
       <td>${esc(p.arm_marcas?.descricao || p.marca_fabricante || '—')}</td>
       <td><span class="badge ${status === 'CORRIGIDO' ? 'badge-verde' : 'badge-vermelho'}">${esc(status)}</span></td>
@@ -170,9 +171,9 @@ export async function render(raiz, ctx) {
           </select></label>
       </div>
       <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
-        <thead><tr><th>Regra</th><th>SKU / EAN</th><th>Descrição</th><th>Un.</th>
+        <thead><tr><th>Regra</th><th>SKU / EAN</th><th>Categoria</th><th>Subcategoria</th><th>Descrição</th><th>Un.</th>
           <th>Marca</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
-        <tbody><tr><td colspan="8" class="carregando">Carregando…</td></tr></tbody>
+        <tbody><tr><td colspan="10" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -241,7 +242,7 @@ export async function render(raiz, ctx) {
   function desenhar() {
     corpoTabela.innerHTML = carregados.length
       ? carregados.map(linhaDe).join('')
-      : `<tr><td colspan="8" class="vazio">${
+      : `<tr><td colspan="10" class="vazio">${
         (termoSkuEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
     rotuloTotal.textContent = total;
@@ -304,7 +305,7 @@ export async function render(raiz, ctx) {
     }
 
     try {
-      corpoTabela.innerHTML = '<tr><td colspan="8" class="carregando">Carregando…</td></tr>';
+      corpoTabela.innerHTML = '<tr><td colspan="10" class="carregando">Carregando…</td></tr>';
       const itens = await listar(TABELA, opcoes);
       if (id !== buscaId) return;
       carregados = resetar ? itens : carregados.concat(itens);
@@ -318,7 +319,7 @@ export async function render(raiz, ctx) {
       desenhar();
     } catch (erro) {
       if (id !== buscaId) return;
-      corpoTabela.innerHTML = `<tr><td colspan="8" class="vazio">${esc(erro.message)}</td></tr>`;
+      corpoTabela.innerHTML = `<tr><td colspan="10" class="vazio">${esc(erro.message)}</td></tr>`;
     }
   }
 

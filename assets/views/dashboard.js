@@ -3,8 +3,8 @@
 // com busca/ordenação, mais os dados do STATUS (CORRIGIDO / NÃO CORRIGIDO).
 // Lê só a base separada (cadastro_produtos). Contagens via head count,
 // sem baixar os produtos.
-import { sb, listarTudo, traduzErro } from '../api.js?v=20261226h';
-import * as ui from '../ui.js?v=20261226h';
+import { sb, listarTudo, traduzErro } from '../api.js?v=20261226i';
+import * as ui from '../ui.js?v=20261226i';
 
 const CORES = ['#2563eb', '#7c3aed', '#0891b2', '#d97706', '#059669', '#db2777',
   '#4f46e5', '#ea580c', '#0d9488', '#9333ea'];
