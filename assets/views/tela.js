@@ -1,9 +1,9 @@
-// Cadastro de Produtos: mesma aparência e mesmos filtros do projeto
-// Produtos, sem Dashboard, mas com BASE SEPARADA (cadastro_produtos).
+// Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
+// Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226b';
-import * as ui from '../ui.js?v=20261226b';
-import { novaDescricao } from './nova-descricao.js?v=20261226b';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226c';
+import * as ui from '../ui.js?v=20261226c';
+import { novaDescricao } from './nova-descricao.js?v=20261226c';
 
 const esc = ui.esc;
 
@@ -53,15 +53,9 @@ export async function render(raiz, ctx) {
     + (itens || []).map((i) => `<option value="${esc(i.id)}">${esc(i.descricao)}</option>`).join('');
 
   raiz.innerHTML = `
-    <style>
-      .abas-produtos{display:flex;gap:8px;margin-bottom:12px}
-      .aba-produtos{border:0;border-radius:8px;padding:8px 18px;background:#e8edf3;color:#17202a;cursor:pointer;font-weight:600}
-      .aba-produtos.ativa{background:#1450c8;color:#fff}
-      .oculto{display:none}
-    </style>
-    <div class="abas-produtos" role="tablist">
-      <button type="button" class="aba-produtos ativa" data-aba="basicos" role="tab" aria-selected="true">Dados Básicos</button>
-      <button type="button" class="aba-produtos" data-aba="categoria" role="tab" aria-selected="false">Categoria</button>
+    <div class="abas-filtro" role="tablist">
+      <button type="button" class="aba-filtro ativa" data-aba="basicos" role="tab" aria-selected="true">Dados Básicos</button>
+      <button type="button" class="aba-filtro" data-aba="categoria" role="tab" aria-selected="false">Categoria</button>
     </div>
     <div id="painel-categoria" class="oculto">
       <div class="cartao" style="margin-bottom:16px">
@@ -96,7 +90,7 @@ export async function render(raiz, ctx) {
             <option value="todos">Todos</option>
           </select></label>
       </div>
-      <div class="tabela-rolagem"><table id="tabela">
+      <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
         <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
           <th>Marca</th><th>Nova Descrição</th><th></th></tr></thead>
         <tbody><tr><td colspan="7" class="carregando">Carregando…</td></tr></tbody>
@@ -117,9 +111,9 @@ export async function render(raiz, ctx) {
   const selCategoria = raiz.querySelector('#filtro-categoria');
   const selSubcategoria = raiz.querySelector('#filtro-subcategoria');
   const campoFamilia = raiz.querySelector('#filtro-familia');
-  for (const b of raiz.querySelectorAll('.aba-produtos')) {
+  for (const b of raiz.querySelectorAll('.aba-filtro')) {
     b.addEventListener('click', () => {
-      for (const x of raiz.querySelectorAll('.aba-produtos')) {
+      for (const x of raiz.querySelectorAll('.aba-filtro')) {
         x.classList.toggle('ativa', x === b);
         x.setAttribute('aria-selected', x === b ? 'true' : 'false');
       }
