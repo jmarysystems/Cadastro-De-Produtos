@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226g';
-import * as ui from '../ui.js?v=20261226g';
-import { novaDescricao, regraCadastro } from './nova-descricao.js?v=20261226g';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226h';
+import * as ui from '../ui.js?v=20261226h';
+import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261226h';
 
 const esc = ui.esc;
 
@@ -51,6 +51,9 @@ const REGRAS_OBSERVACOES = `
       na descrição, a Nova Descrição fecha só com a unidade.</li>
     <li>Se a Nova Descrição já estiver gravada no produto (edição manual),
       ela é mostrada como está; a regra vale para a sugestão calculada.</li>
+    <li>O <b>STATUS</b> é automático: <b>CORRIGIDO</b> quando a Descrição
+      é igual à Nova Descrição exibida e <b>NÃO CORRIGIDO</b> quando são
+      diferentes.</li>
   </ul>`;
 
 export async function render(raiz, ctx) {
@@ -79,21 +82,31 @@ export async function render(raiz, ctx) {
   let subcategoriaFiltro = '';
   let familiaFiltro = '';
   const categoriaPorId = new Map((categorias || []).map((c) => [c.id, c.descricao]));
-  const comCategoria = (p) => ({ ...p, categoria_descricao: categoriaPorId.get(p.categoria_id) || '' });
+  const subcategoriaPorId = new Map((subcategorias || []).map((s) => [s.id, s.descricao]));
+  const familiaPorId = new Map((familias || []).map((f) => [f.id, f.descricao]));
+  const comCategoria = (p) => ({
+    ...p,
+    categoria_descricao: categoriaPorId.get(p.categoria_id) || '',
+    subcategoria_descricao: subcategoriaPorId.get(p.subcategoria_id) || '',
+    familia_descricao: familiaPorId.get(p.familia_id) || '',
+  });
 
   function linhaDe(p0) {
     const p = comCategoria(p0);
     const regra = String(regraCadastro(p)).padStart(2, '0');
+    const nova = p.nova_descricao || novaDescricao(p);
+    const status = statusCorrecao(p.descricao, nova);
+    const classificacao = [p.categoria_descricao, p.subcategoria_descricao, p.familia_descricao]
+      .filter(Boolean).join(' · ');
     return `
     <tr>
       <td class="col-marcar"><div style="display:flex;flex-direction:column;align-items:center;gap:2px"><button type="button" class="marcar" data-regra-linha="${regra}" title="Regra ${regra}">${regra}</button></div></td>
-      <td class="mono">${esc(p.sku)}</td>
-      <td class="mono">${esc(p.ean || '—')}</td>
-      <td>${esc(p.descricao)}</td>
+      <td class="mono"><strong>${esc(p.sku)}</strong><br><span class="sub">${esc(p.ean || '—')}</span></td>
+      <td>${esc(p.descricao)}${classificacao ? `<br><span class="sub">${esc(classificacao)}</span>` : ''}</td>
       <td>${esc(p.unidade)}</td>
       <td>${esc(p.arm_marcas?.descricao || p.marca_fabricante || '—')}</td>
-      <td><span class="badge ${p.status_correcao === 'CORRIGIDO' ? 'badge-verde' : 'badge-vermelho'}">${esc(p.status_correcao === 'CORRIGIDO' ? 'CORRIGIDO' : 'NÃO CORRIGIDO')}</span></td>
-      <td>${esc(p.nova_descricao || novaDescricao(p))}</td>
+      <td><span class="badge ${status === 'CORRIGIDO' ? 'badge-verde' : 'badge-vermelho'}">${esc(status)}</span></td>
+      <td>${esc(nova)}</td>
       <td class="acoes">
         ${podeEditar ? `<button type="button" class="botao-pequeno" data-editar="${esc(p.id)}">Editar</button>` : ''}
         ${podeExcluir ? `<button type="button" class="botao-pequeno botao-perigo" data-excluir="${esc(p.id)}">Excluir</button>` : ''}
@@ -157,9 +170,9 @@ export async function render(raiz, ctx) {
           </select></label>
       </div>
       <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
-        <thead><tr><th>Regra</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
+        <thead><tr><th>Regra</th><th>SKU / EAN</th><th>Descrição</th><th>Un.</th>
           <th>Marca</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
-        <tbody><tr><td colspan="9" class="carregando">Carregando…</td></tr></tbody>
+        <tbody><tr><td colspan="8" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -228,7 +241,7 @@ export async function render(raiz, ctx) {
   function desenhar() {
     corpoTabela.innerHTML = carregados.length
       ? carregados.map(linhaDe).join('')
-      : `<tr><td colspan="9" class="vazio">${
+      : `<tr><td colspan="8" class="vazio">${
         (termoSkuEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
     rotuloTotal.textContent = total;
@@ -243,7 +256,7 @@ export async function render(raiz, ctx) {
     if (resetar) carregados = [];
 
     const opcoes = {
-      select: 'id, sku, ean, descricao, unidade, ativo, categoria_id, marca_id, marca_fabricante, nova_descricao, status_correcao, arm_marcas(descricao)',
+      select: 'id, sku, ean, descricao, unidade, ativo, categoria_id, subcategoria_id, familia_id, marca_id, marca_fabricante, nova_descricao, status_correcao, arm_marcas(descricao)',
       ordem: 'sku',
       limite: TAMANHO,
       offset: carregados.length,
@@ -291,7 +304,7 @@ export async function render(raiz, ctx) {
     }
 
     try {
-      corpoTabela.innerHTML = '<tr><td colspan="9" class="carregando">Carregando…</td></tr>';
+      corpoTabela.innerHTML = '<tr><td colspan="8" class="carregando">Carregando…</td></tr>';
       const itens = await listar(TABELA, opcoes);
       if (id !== buscaId) return;
       carregados = resetar ? itens : carregados.concat(itens);
@@ -305,7 +318,7 @@ export async function render(raiz, ctx) {
       desenhar();
     } catch (erro) {
       if (id !== buscaId) return;
-      corpoTabela.innerHTML = `<tr><td colspan="9" class="vazio">${esc(erro.message)}</td></tr>`;
+      corpoTabela.innerHTML = `<tr><td colspan="8" class="vazio">${esc(erro.message)}</td></tr>`;
     }
   }
 
@@ -354,11 +367,9 @@ export async function render(raiz, ctx) {
             <label class="campo"><span>Marca</span>
               <select name="marca_id">${opcoesMarca}</select></label>
             ${ui.campoTexto('Marca fabricante', 'marca_fabricante', registro.marca_fabricante || '')}
-            <label class="campo"><span>Status</span>
-              <select name="status_correcao">
-                <option value="NÃO CORRIGIDO" ${registro.status_correcao === 'CORRIGIDO' ? '' : 'selected'}>NÃO CORRIGIDO</option>
-                <option value="CORRIGIDO" ${registro.status_correcao === 'CORRIGIDO' ? 'selected' : ''}>CORRIGIDO</option>
-              </select></label>
+            <label class="campo"><span>Status (automático)</span>
+              <input type="text" readonly
+                value="${esc(statusCorrecao(registro.descricao, registro.nova_descricao || novaDescricao(comCategoria(registro))))}"></label>
           </div>
           <label class="campo"><span>Nova Descrição</span>
             <input type="text" name="nova_descricao"
@@ -380,6 +391,15 @@ export async function render(raiz, ctx) {
       botao.disabled = true;
       botao.textContent = 'Salvando…';
       try {
+        const marcaSelecionada = (marcas || []).find((m) => m.id === d.marca_id);
+        const novaEfetiva = d.nova_descricao || novaDescricao(comCategoria({
+          ...registro,
+          descricao: d.descricao,
+          unidade: d.unidade || 'UN',
+          marca_id: d.marca_id || null,
+          marca_fabricante: d.marca_fabricante || null,
+          arm_marcas: marcaSelecionada ? { descricao: marcaSelecionada.descricao } : null,
+        }));
         await atualizar(TABELA, registro.id, {
           sku: d.sku,
           ean: d.ean || null,
@@ -388,7 +408,7 @@ export async function render(raiz, ctx) {
           marca_id: d.marca_id || null,
           marca_fabricante: d.marca_fabricante || null,
           nova_descricao: d.nova_descricao || null,
-          status_correcao: d.status_correcao === 'CORRIGIDO' ? 'CORRIGIDO' : 'NÃO CORRIGIDO',
+          status_correcao: statusCorrecao(d.descricao, novaEfetiva),
           ativo: !!corpo.querySelector('[name="ativo"]').checked,
           atualizado_em: new Date().toISOString(),
         });

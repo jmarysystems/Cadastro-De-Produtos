@@ -10,6 +10,15 @@ const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036
 const limpar = (t) => semAcento(t).toUpperCase().replace(/\s+/g, ' ').trim();
 const chave = (t) => limpar(t).replace(/[^A-Z0-9]/g, '');
 
+// STATUS automático: CORRIGIDO somente quando a Descrição é igual à
+// Nova Descrição exibida; qualquer diferença é NÃO CORRIGIDO. A comparação
+// ignora acento, caixa e espaços repetidos, como a própria Nova Descrição.
+export function statusCorrecao(descricao, nova) {
+  const atual = limpar(descricao);
+  const sugerida = limpar(nova);
+  return atual && atual === sugerida ? 'CORRIGIDO' : 'NÃO CORRIGIDO';
+}
+
 export function regraCadastro(p) {
   const categoria = limpar(p?.categoria_descricao || p?.arm_categorias?.descricao || '');
   return categoria === 'HORTIFRUTI' ? 1 : 2;
