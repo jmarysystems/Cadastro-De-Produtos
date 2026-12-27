@@ -1,8 +1,8 @@
 // Shell: login, layout e rota única.
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261226b';
-import { SISTEMA } from './config.js?v=20261226b';
-import * as ui from './ui.js?v=20261226b';
-import * as tela from './views/tela.js?v=20261226b';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261226c';
+import { SISTEMA } from './config.js?v=20261226c';
+import * as ui from './ui.js?v=20261226c';
+import * as tela from './views/tela.js?v=20261226c';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -51,23 +51,27 @@ function telaLogin(mensagem = '') {
 }
 
 function iniciarApp() {
+  // Mesmo topo da Análise de Preço de Venda: barra escura, item ativo azul,
+  // usuário e Sair à direita (sem sidebar).
   app.innerHTML = `
-    <div class="app">
-      <aside class="sidebar">
-        <div class="marca"><span class="marca-icone">▣</span>${ui.esc(SISTEMA)}</div>
-        <nav>
-          <a class="nav-item" data-rota="cadastro-de-produtos" href="#/cadastro-de-produtos"><span class="icone">☰</span>${ui.esc(SISTEMA)}</a>
+    <div class="topo-app">
+      <header class="topo-nav">
+        <div class="topo-marca">
+          <span class="topo-icone">▦</span>
+          <span>${ui.esc(SISTEMA)}</span>
+        </div>
+        <nav class="topo-menu">
+          <a class="topo-item ativo" data-rota="cadastro-de-produtos" href="#/cadastro-de-produtos">
+            <span class="icone">▤</span>${ui.esc(SISTEMA)}</a>
         </nav>
-        <div class="sidebar-rodape">
-          <div class="quem">${ui.esc(perfil.nome)}</div>
-          <div class="papel">${ui.esc(ROTULOS[perfil.tipo] || perfil.tipo)}</div>
+        <div class="topo-usuario">
+          <span>${ui.esc(perfil.nome)}</span>
           <button type="button" id="sair">Sair</button>
         </div>
-      </aside>
-      <div class="conteudo">
-        <header class="topbar"><h1 id="titulo">${ui.esc(SISTEMA)}</h1></header>
-        <main id="view"><div class="carregando">Carregando…</div></main>
-      </div>
+      </header>
+      <main id="view" class="topo-conteudo">
+        <div class="carregando">Carregando…</div>
+      </main>
     </div>`;
 
   document.getElementById('sair').addEventListener('click', async () => {
@@ -95,7 +99,6 @@ async function navegar() {
     irPara: (hash) => { location.hash = hash; },
     recarregar: () => navegar(),
     setTitulo: (texto) => {
-      document.getElementById('titulo').textContent = texto;
       document.title = `${texto} · ${SISTEMA}`;
     },
   };
@@ -103,7 +106,7 @@ async function navegar() {
   raiz.innerHTML = '<div class="carregando">Carregando…</div>';
 
   const rota = 'cadastro-de-produtos';
-  for (const item of document.querySelectorAll('.nav-item[data-rota]')) {
+  for (const item of document.querySelectorAll('.topo-item[data-rota]')) {
     item.classList.toggle('ativo', item.dataset.rota === rota);
   }
 
