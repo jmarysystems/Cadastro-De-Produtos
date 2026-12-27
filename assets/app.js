@@ -1,8 +1,9 @@
 // Shell: login, layout e rota única.
-import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261226d';
-import { SISTEMA } from './config.js?v=20261226d';
-import * as ui from './ui.js?v=20261226d';
-import * as tela from './views/tela.js?v=20261226d';
+import { sb, sair, sessao, meuPerfil, entrar, minhasPermissoes } from './api.js?v=20261226e';
+import { SISTEMA } from './config.js?v=20261226e';
+import * as ui from './ui.js?v=20261226e';
+import * as tela from './views/tela.js?v=20261226e';
+import * as dashboard from './views/dashboard.js?v=20261226e';
 
 const app = document.getElementById('app');
 let perfil = null;
@@ -61,7 +62,9 @@ function iniciarApp() {
           <span>${ui.esc(SISTEMA)}</span>
         </div>
         <nav class="topo-menu">
-          <a class="topo-item ativo" data-rota="cadastro-de-produtos" href="#/cadastro-de-produtos">
+          <a class="topo-item" data-rota="dashboard" href="#/dashboard">
+            <span class="icone">▦</span>Dashboard</a>
+          <a class="topo-item" data-rota="cadastro-de-produtos" href="#/cadastro-de-produtos">
             <span class="icone">▤</span>${ui.esc(SISTEMA)}</a>
         </nav>
         <div class="topo-usuario">
@@ -105,13 +108,15 @@ async function navegar() {
 
   raiz.innerHTML = '<div class="carregando">Carregando…</div>';
 
-  const rota = 'cadastro-de-produtos';
+  // Igual ao Produtos: abre no Dashboard; a lista fica em Cadastro de Produtos.
+  const rota = location.hash.replace('#/', '') === 'cadastro-de-produtos'
+    ? 'cadastro-de-produtos' : 'dashboard';
   for (const item of document.querySelectorAll('.topo-item[data-rota]')) {
     item.classList.toggle('ativo', item.dataset.rota === rota);
   }
 
   try {
-    return await tela.render(raiz, ctx);
+    return await (rota === 'dashboard' ? dashboard : tela).render(raiz, ctx);
   } catch (erro) {
     raiz.innerHTML = `<div class="cartao"><h2>Não foi possível carregar</h2>
       <p class="sub">${ui.esc(erro.message)}</p></div>`;
