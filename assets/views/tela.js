@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226d';
-import * as ui from '../ui.js?v=20261226d';
-import { novaDescricao } from './nova-descricao.js?v=20261226d';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226e';
+import * as ui from '../ui.js?v=20261226e';
+import { novaDescricao } from './nova-descricao.js?v=20261226e';
 
 const esc = ui.esc;
 
