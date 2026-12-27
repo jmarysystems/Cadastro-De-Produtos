@@ -1,11 +1,19 @@
-// Regra 1 da Nova Descrição:
-// Produto + complemento do produto + marca + KG/UN + gramatura.
+// Regras da Nova Descrição (documento Regras_Cadastro_de_Produto):
+// Regra 01 — categoria HORTIFRUTI:
+//   Produto + Complemento + Gramatura + UN/KG (sem marca).
+// Regra 02 — demais produtos:
+//   Produto + Complemento + Marca + Gramatura + UN/KG.
 // A marca vem do cadastro (arm_marcas/marca_fabricante), a unidade do
 // cadastro (KG/UN) e a gramatura é extraída da descrição atual; o que
 // sobra da descrição, na ordem original, é produto + complemento.
 const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const limpar = (t) => semAcento(t).toUpperCase().replace(/\s+/g, ' ').trim();
 const chave = (t) => limpar(t).replace(/[^A-Z0-9]/g, '');
+
+export function regraCadastro(p) {
+  const categoria = limpar(p?.categoria_descricao || p?.arm_categorias?.descricao || '');
+  return categoria === 'HORTIFRUTI' ? 1 : 2;
+}
 
 export function novaDescricao(p) {
   const descricao = limpar(p?.descricao);
@@ -47,7 +55,8 @@ export function novaDescricao(p) {
   resto = resto.replace(/\s(?:KG|UN|UND)\s/g, ' ');
 
   const produtoComplemento = resto.replace(/\s+/g, ' ').trim();
-  const partes = [produtoComplemento || descricao, marca, unidade, gramatura]
+  const partes = [produtoComplemento || descricao,
+    regraCadastro(p) === 2 ? marca : '', gramatura, unidade]
     .filter((x) => x && String(x).trim());
   return partes.join(' ').replace(/\s+/g, ' ').trim();
 }

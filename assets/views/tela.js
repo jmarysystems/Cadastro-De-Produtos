@@ -1,11 +1,57 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226f';
-import * as ui from '../ui.js?v=20261226f';
-import { novaDescricao } from './nova-descricao.js?v=20261226f';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226g';
+import * as ui from '../ui.js?v=20261226g';
+import { novaDescricao, regraCadastro } from './nova-descricao.js?v=20261226g';
 
 const esc = ui.esc;
+
+// Aba Regras: as duas regras da NOVA DESCRIÇÃO (documento
+// Regras_Cadastro_de_Produto), no mesmo modelo da aba Regras da
+// Análise de Preço de Venda.
+const REGRAS = [
+  {
+    numero: '01',
+    titulo: 'Regra 01 — Categoria HORTIFRUTI',
+    corpo: `
+      <p><b>NOVA DESCRIÇÃO</b> = Produto + Complemento + Gramatura + UN/KG.</p>
+      <ul>
+        <li>A marca <b>não</b> entra na Nova Descrição dos produtos da
+          categoria HORTIFRUTI (ex.: REPOLHO VERDE KG).</li>
+        <li>A gramatura é extraída da descrição atual e vem antes da
+          unidade (UN/KG) do cadastro.</li>
+      </ul>`,
+  },
+  {
+    numero: '02',
+    titulo: 'Regra 02 — Demais produtos',
+    corpo: `
+      <p><b>NOVA DESCRIÇÃO</b> = Produto + Complemento + Marca + Gramatura + UN/KG.</p>
+      <ul>
+        <li>A marca vem do cadastro (Marca/Marca fabricante) e é retirada de
+          onde estiver na descrição atual, voltando depois do complemento
+          (ex.: ARROZ BRANCO BLUE VALE 1KG UN).</li>
+        <li>A gramatura é extraída da descrição atual e vem antes da
+          unidade (UN/KG) do cadastro.</li>
+      </ul>`,
+  },
+];
+
+const REGRAS_OBSERVACOES = `
+  <ul>
+    <li>As regras são avaliadas na ordem <b>01 → 02</b> e vale a <b>primeira
+      regra que se aplicar</b> ao produto. A primeira coluna da tabela
+      (REGRA) mostra, no botão pequeno, o número da regra aplicada na linha;
+      clicar no botão abre esta aba na regra correspondente.</li>
+    <li>Produto + Complemento é o que sobra da descrição atual, na ordem
+      original, depois de retirar marca, gramatura e UN/KG solto.</li>
+    <li>Gramatura reconhecida na descrição: 1KG, 1,6KG, 85G, 350ML, 2L,
+      3LT, 100MT, 12X350ML etc. (vale a última ocorrência). Sem gramatura
+      na descrição, a Nova Descrição fecha só com a unidade.</li>
+    <li>Se a Nova Descrição já estiver gravada no produto (edição manual),
+      ela é mostrada como está; a regra vale para a sugestão calculada.</li>
+  </ul>`;
 
 export async function render(raiz, ctx) {
   ctx.setTitulo('Cadastro de Produtos');
@@ -32,10 +78,15 @@ export async function render(raiz, ctx) {
   let categoriaFiltro = '';
   let subcategoriaFiltro = '';
   let familiaFiltro = '';
+  const categoriaPorId = new Map((categorias || []).map((c) => [c.id, c.descricao]));
+  const comCategoria = (p) => ({ ...p, categoria_descricao: categoriaPorId.get(p.categoria_id) || '' });
 
-  function linhaDe(p) {
+  function linhaDe(p0) {
+    const p = comCategoria(p0);
+    const regra = String(regraCadastro(p)).padStart(2, '0');
     return `
     <tr>
+      <td class="col-marcar"><div style="display:flex;flex-direction:column;align-items:center;gap:2px"><button type="button" class="marcar" data-regra-linha="${regra}" title="Regra ${regra}">${regra}</button></div></td>
       <td class="mono">${esc(p.sku)}</td>
       <td class="mono">${esc(p.ean || '—')}</td>
       <td>${esc(p.descricao)}</td>
@@ -56,7 +107,21 @@ export async function render(raiz, ctx) {
   raiz.innerHTML = `
     <div class="abas-filtro" role="tablist">
       <button type="button" class="aba-filtro ativa" data-aba="basicos" role="tab" aria-selected="true">Dados Básicos</button>
+      <button type="button" class="aba-filtro" data-aba="regras" role="tab" aria-selected="false">Regras</button>
       <button type="button" class="aba-filtro" data-aba="categoria" role="tab" aria-selected="false">Categoria</button>
+    </div>
+    <div id="painel-regras" class="oculto">
+      <div class="cartao">
+        <div class="cartao-topo">
+          <h2>Regras da NOVA DESCRIÇÃO</h2>
+        </div>
+        <div class="linha-acoes" style="flex-wrap:wrap;margin-bottom:14px">
+          <button type="button" class="botao-pequeno" data-regra="geral">Observações gerais</button>
+          ${REGRAS.map((r) => `<button type="button" class="botao-pequeno"
+            data-regra="${r.numero}">Regra ${r.numero}</button>`).join('')}
+        </div>
+        <div id="regra-conteudo"></div>
+      </div>
     </div>
     <div id="painel-categoria" class="oculto">
       <div class="cartao" style="margin-bottom:16px">
@@ -92,9 +157,9 @@ export async function render(raiz, ctx) {
           </select></label>
       </div>
       <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
-        <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
+        <thead><tr><th>Regra</th><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
           <th>Marca</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
-        <tbody><tr><td colspan="8" class="carregando">Carregando…</td></tr></tbody>
+        <tbody><tr><td colspan="9" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -128,21 +193,42 @@ export async function render(raiz, ctx) {
       .map((f) => `<option value="${esc(f.descricao)}"></option>`).join('');
   }
   atualizarOpcoesCategoria();
+  const regraConteudo = raiz.querySelector('#regra-conteudo');
+  function mostrarRegra(chave) {
+    for (const b of raiz.querySelectorAll('[data-regra]')) {
+      const ativa = b.dataset.regra === chave;
+      b.classList.toggle('botao-primario', ativa);
+      b.classList.toggle('botao-pequeno', !ativa);
+    }
+    if (chave === 'geral') {
+      regraConteudo.innerHTML = `<h3>Observações gerais</h3>${REGRAS_OBSERVACOES}`;
+      return;
+    }
+    const regra = REGRAS.find((r) => r.numero === chave);
+    regraConteudo.innerHTML = regra ? `<h3>${esc(regra.titulo)}</h3>${regra.corpo}` : '';
+  }
+  for (const b of raiz.querySelectorAll('[data-regra]')) {
+    b.addEventListener('click', () => mostrarRegra(b.dataset.regra));
+  }
+  mostrarRegra('geral');
+
+  function ativarAba(aba) {
+    for (const x of raiz.querySelectorAll('.aba-filtro')) {
+      x.classList.toggle('ativa', x.dataset.aba === aba);
+      x.setAttribute('aria-selected', x.dataset.aba === aba ? 'true' : 'false');
+    }
+    raiz.querySelector('#painel-basicos').classList.toggle('oculto', aba !== 'basicos');
+    raiz.querySelector('#painel-regras').classList.toggle('oculto', aba !== 'regras');
+    raiz.querySelector('#painel-categoria').classList.toggle('oculto', aba !== 'categoria');
+  }
   for (const b of raiz.querySelectorAll('.aba-filtro')) {
-    b.addEventListener('click', () => {
-      for (const x of raiz.querySelectorAll('.aba-filtro')) {
-        x.classList.toggle('ativa', x === b);
-        x.setAttribute('aria-selected', x === b ? 'true' : 'false');
-      }
-      raiz.querySelector('#painel-basicos').classList.toggle('oculto', b.dataset.aba !== 'basicos');
-      raiz.querySelector('#painel-categoria').classList.toggle('oculto', b.dataset.aba !== 'categoria');
-    });
+    b.addEventListener('click', () => ativarAba(b.dataset.aba));
   }
 
   function desenhar() {
     corpoTabela.innerHTML = carregados.length
       ? carregados.map(linhaDe).join('')
-      : `<tr><td colspan="8" class="vazio">${
+      : `<tr><td colspan="9" class="vazio">${
         (termoSkuEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
     rotuloTotal.textContent = total;
@@ -157,7 +243,7 @@ export async function render(raiz, ctx) {
     if (resetar) carregados = [];
 
     const opcoes = {
-      select: 'id, sku, ean, descricao, unidade, ativo, marca_id, marca_fabricante, nova_descricao, status_correcao, arm_marcas(descricao)',
+      select: 'id, sku, ean, descricao, unidade, ativo, categoria_id, marca_id, marca_fabricante, nova_descricao, status_correcao, arm_marcas(descricao)',
       ordem: 'sku',
       limite: TAMANHO,
       offset: carregados.length,
@@ -205,7 +291,7 @@ export async function render(raiz, ctx) {
     }
 
     try {
-      corpoTabela.innerHTML = '<tr><td colspan="8" class="carregando">Carregando…</td></tr>';
+      corpoTabela.innerHTML = '<tr><td colspan="9" class="carregando">Carregando…</td></tr>';
       const itens = await listar(TABELA, opcoes);
       if (id !== buscaId) return;
       carregados = resetar ? itens : carregados.concat(itens);
@@ -219,12 +305,18 @@ export async function render(raiz, ctx) {
       desenhar();
     } catch (erro) {
       if (id !== buscaId) return;
-      corpoTabela.innerHTML = `<tr><td colspan="8" class="vazio">${esc(erro.message)}</td></tr>`;
+      corpoTabela.innerHTML = `<tr><td colspan="9" class="vazio">${esc(erro.message)}</td></tr>`;
     }
   }
 
 
   function ligarAcoes() {
+    for (const b of corpoTabela.querySelectorAll('[data-regra-linha]')) {
+      b.addEventListener('click', () => {
+        ativarAba('regras');
+        mostrarRegra(b.dataset.regraLinha);
+      });
+    }
     for (const b of corpoTabela.querySelectorAll('[data-editar]')) {
       b.addEventListener('click', () => {
         const produto = carregados.find((p) => p.id === b.dataset.editar);
@@ -270,7 +362,7 @@ export async function render(raiz, ctx) {
           </div>
           <label class="campo"><span>Nova Descrição</span>
             <input type="text" name="nova_descricao"
-              value="${esc(registro.nova_descricao || novaDescricao(registro))}"></label>
+              value="${esc(registro.nova_descricao || novaDescricao(comCategoria(registro)))}"></label>
           <label class="campo" style="display:flex;gap:8px;align-items:center">
             <input type="checkbox" name="ativo" ${registro.ativo === false ? '' : 'checked'}>
             <span>Ativo</span></label>
