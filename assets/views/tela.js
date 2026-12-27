@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226c';
-import * as ui from '../ui.js?v=20261226c';
-import { novaDescricao } from './nova-descricao.js?v=20261226c';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226d';
+import * as ui from '../ui.js?v=20261226d';
+import { novaDescricao } from './nova-descricao.js?v=20261226d';
 
 const esc = ui.esc;
 
@@ -41,6 +41,7 @@ export async function render(raiz, ctx) {
       <td>${esc(p.descricao)}</td>
       <td>${esc(p.unidade)}</td>
       <td>${esc(p.arm_marcas?.descricao || p.marca_fabricante || '—')}</td>
+      <td><span class="badge ${p.status_correcao === 'CORRIGIDO' ? 'badge-verde' : 'badge-vermelho'}">${esc(p.status_correcao === 'CORRIGIDO' ? 'CORRIGIDO' : 'NÃO CORRIGIDO')}</span></td>
       <td>${esc(p.nova_descricao || novaDescricao(p))}</td>
       <td class="acoes">
         ${podeEditar ? `<button type="button" class="botao-pequeno" data-editar="${esc(p.id)}">Editar</button>` : ''}
@@ -92,8 +93,8 @@ export async function render(raiz, ctx) {
       </div>
       <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
         <thead><tr><th>SKU</th><th>EAN</th><th>Descrição</th><th>Un.</th>
-          <th>Marca</th><th>Nova Descrição</th><th></th></tr></thead>
-        <tbody><tr><td colspan="7" class="carregando">Carregando…</td></tr></tbody>
+          <th>Marca</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
+        <tbody><tr><td colspan="8" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -125,7 +126,7 @@ export async function render(raiz, ctx) {
   function desenhar() {
     corpoTabela.innerHTML = carregados.length
       ? carregados.map(linhaDe).join('')
-      : `<tr><td colspan="7" class="vazio">${
+      : `<tr><td colspan="8" class="vazio">${
         (termoSkuEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
     rotuloTotal.textContent = total;
@@ -140,7 +141,7 @@ export async function render(raiz, ctx) {
     if (resetar) carregados = [];
 
     const opcoes = {
-      select: 'id, sku, ean, descricao, unidade, ativo, marca_id, marca_fabricante, nova_descricao, arm_marcas(descricao)',
+      select: 'id, sku, ean, descricao, unidade, ativo, marca_id, marca_fabricante, nova_descricao, status_correcao, arm_marcas(descricao)',
       ordem: 'sku',
       limite: TAMANHO,
       offset: carregados.length,
@@ -188,7 +189,7 @@ export async function render(raiz, ctx) {
     }
 
     try {
-      corpoTabela.innerHTML = '<tr><td colspan="7" class="carregando">Carregando…</td></tr>';
+      corpoTabela.innerHTML = '<tr><td colspan="8" class="carregando">Carregando…</td></tr>';
       const itens = await listar(TABELA, opcoes);
       if (id !== buscaId) return;
       carregados = resetar ? itens : carregados.concat(itens);
@@ -202,7 +203,7 @@ export async function render(raiz, ctx) {
       desenhar();
     } catch (erro) {
       if (id !== buscaId) return;
-      corpoTabela.innerHTML = `<tr><td colspan="7" class="vazio">${esc(erro.message)}</td></tr>`;
+      corpoTabela.innerHTML = `<tr><td colspan="8" class="vazio">${esc(erro.message)}</td></tr>`;
     }
   }
 
@@ -245,6 +246,11 @@ export async function render(raiz, ctx) {
             <label class="campo"><span>Marca</span>
               <select name="marca_id">${opcoesMarca}</select></label>
             ${ui.campoTexto('Marca fabricante', 'marca_fabricante', registro.marca_fabricante || '')}
+            <label class="campo"><span>Status</span>
+              <select name="status_correcao">
+                <option value="NÃO CORRIGIDO" ${registro.status_correcao === 'CORRIGIDO' ? '' : 'selected'}>NÃO CORRIGIDO</option>
+                <option value="CORRIGIDO" ${registro.status_correcao === 'CORRIGIDO' ? 'selected' : ''}>CORRIGIDO</option>
+              </select></label>
           </div>
           <label class="campo"><span>Nova Descrição</span>
             <input type="text" name="nova_descricao"
@@ -274,6 +280,7 @@ export async function render(raiz, ctx) {
           marca_id: d.marca_id || null,
           marca_fabricante: d.marca_fabricante || null,
           nova_descricao: d.nova_descricao || null,
+          status_correcao: d.status_correcao === 'CORRIGIDO' ? 'CORRIGIDO' : 'NÃO CORRIGIDO',
           ativo: !!corpo.querySelector('[name="ativo"]').checked,
           atualizado_em: new Date().toISOString(),
         });
