@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226e';
-import * as ui from '../ui.js?v=20261226e';
-import { novaDescricao } from './nova-descricao.js?v=20261226e';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261226f';
+import * as ui from '../ui.js?v=20261226f';
+import { novaDescricao } from './nova-descricao.js?v=20261226f';
 
 const esc = ui.esc;
 
@@ -112,6 +112,22 @@ export async function render(raiz, ctx) {
   const selCategoria = raiz.querySelector('#filtro-categoria');
   const selSubcategoria = raiz.querySelector('#filtro-subcategoria');
   const campoFamilia = raiz.querySelector('#filtro-familia');
+  const listaFamilias = raiz.querySelector('#lista-familias');
+
+  const subcategoriasFiltradas = () => (subcategorias || [])
+    .filter((s) => !categoriaFiltro || s.categoria_id === categoriaFiltro);
+  const familiasFiltradas = () => (familias || []).filter((f) => {
+    if (subcategoriaFiltro) return f.subcategoria_id === subcategoriaFiltro;
+    if (categoriaFiltro) return f.categoria_id === categoriaFiltro;
+    return true;
+  });
+  function atualizarOpcoesCategoria() {
+    selSubcategoria.innerHTML = opcoesFiltro(subcategoriasFiltradas());
+    selSubcategoria.value = subcategoriaFiltro;
+    listaFamilias.innerHTML = familiasFiltradas()
+      .map((f) => `<option value="${esc(f.descricao)}"></option>`).join('');
+  }
+  atualizarOpcoesCategoria();
   for (const b of raiz.querySelectorAll('.aba-filtro')) {
     b.addEventListener('click', () => {
       for (const x of raiz.querySelectorAll('.aba-filtro')) {
@@ -182,7 +198,7 @@ export async function render(raiz, ctx) {
     if (categoriaFiltro) opcoes.eq.categoria_id = categoriaFiltro;
     if (subcategoriaFiltro) opcoes.eq.subcategoria_id = subcategoriaFiltro;
     if (familiaFiltro) {
-      const ids = (familias || [])
+      const ids = familiasFiltradas()
         .filter((f) => (f.descricao || '').toLowerCase().includes(familiaFiltro.toLowerCase()))
         .map((f) => f.id);
       opcoes.in = ['familia_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']];
@@ -300,8 +316,21 @@ export async function render(raiz, ctx) {
     buscar(false).finally(() => { botaoMais.disabled = false; });
   });
   selSituacao.addEventListener('change', () => { situacao = selSituacao.value; buscar(true); });
-  selCategoria.addEventListener('change', () => { categoriaFiltro = selCategoria.value; buscar(true); });
-  selSubcategoria.addEventListener('change', () => { subcategoriaFiltro = selSubcategoria.value; buscar(true); });
+  selCategoria.addEventListener('change', () => {
+    categoriaFiltro = selCategoria.value;
+    subcategoriaFiltro = '';
+    familiaFiltro = '';
+    campoFamilia.value = '';
+    atualizarOpcoesCategoria();
+    buscar(true);
+  });
+  selSubcategoria.addEventListener('change', () => {
+    subcategoriaFiltro = selSubcategoria.value;
+    familiaFiltro = '';
+    campoFamilia.value = '';
+    atualizarOpcoesCategoria();
+    buscar(true);
+  });
   campoFamilia.addEventListener('change', () => { familiaFiltro = campoFamilia.value.trim(); buscar(true); });
 
   let temporizador = null;
