@@ -116,6 +116,7 @@ export async function render(raiz, ctx) {
       <td>${esc(p.descricao)}${familia ? `<br><span class="sub">${esc(familia)}</span>` : ''}</td>
       <td>${esc(p.unidade)}</td>
       <td>${esc(p.arm_marcas?.descricao || p.marca_fabricante || '—')}</td>
+      <td>${esc(p.tipo_produto || 'ÚNICO')}</td>
       <td><span class="badge ${status === 'CORRIGIDO' ? 'badge-verde' : 'badge-vermelho'}">${esc(status)}</span></td>
       <td>${esc(nova)}</td>
       <td class="acoes">
@@ -181,11 +182,15 @@ export async function render(raiz, ctx) {
             <option value="inativo">Inativos</option>
             <option value="todos">Todos</option>
           </select></label>
+        ${podeEditar ? `<div class="campo"><span>&nbsp;</span>
+          <button type="button" class="botao-primario" id="atualizar-base"
+            title="Atualiza a base do Cadastro de Produtos a partir do projeto Produtos, incluindo o TIPO">Atualizar</button></div>` : ''}
       </div>
+      <p class="sub" id="atualizar-resultado" style="margin:8px 2px 0"></p>
       <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
         <thead><tr><th>Regra</th><th>SKU / EAN</th><th>Categoria</th><th>Subcategoria</th><th>Descrição</th><th>Un.</th>
-          <th>Marca</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
-        <tbody><tr><td colspan="10" class="carregando">Carregando…</td></tr></tbody>
+          <th>Marca</th><th>Tipo</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
+        <tbody><tr><td colspan="11" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
         <button type="button" class="botao-pequeno" id="mais" hidden>Carregar mais</button>
@@ -255,7 +260,7 @@ export async function render(raiz, ctx) {
   function desenhar() {
     corpoTabela.innerHTML = carregados.length
       ? carregados.map(linhaDe).join('')
-      : `<tr><td colspan="10" class="vazio">${
+      : `<tr><td colspan="11" class="vazio">${
         (termoSku || termoEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
     rotuloTotal.textContent = total;
@@ -265,12 +270,14 @@ export async function render(raiz, ctx) {
   }
 
   let buscaId = 0;
+  let semColunaTipo = false; // true se o SQL do TIPO ainda não foi rodado
   async function buscar(resetar) {
     const id = ++buscaId;
     if (resetar) carregados = [];
 
     const opcoes = {
-      select: 'id, sku, ean, descricao, unidade, ativo, categoria_id, subcategoria_id, familia_id, marca_id, marca_fabricante, nova_descricao, status_correcao, arm_marcas(descricao)',
+      select: 'id, sku, ean, descricao, unidade, ativo, categoria_id, subcategoria_id, familia_id, marca_id, marca_fabricante, nova_descricao, status_correcao'
+        + (semColunaTipo ? '' : ', tipo_produto, sku_pai') + ', arm_marcas(descricao)',
       ordem: 'sku',
       limite: TAMANHO,
       offset: carregados.length,
@@ -317,7 +324,7 @@ export async function render(raiz, ctx) {
     }
 
     try {
-      corpoTabela.innerHTML = '<tr><td colspan="10" class="carregando">Carregando…</td></tr>';
+      corpoTabela.innerHTML = '<tr><td colspan="11" class="carregando">Carregando…</td></tr>';
       const itens = await listar(TABELA, opcoes);
       if (id !== buscaId) return;
       carregados = resetar ? itens : carregados.concat(itens);
@@ -331,7 +338,11 @@ export async function render(raiz, ctx) {
       desenhar();
     } catch (erro) {
       if (id !== buscaId) return;
-      corpoTabela.innerHTML = `<tr><td colspan="10" class="vazio">${esc(erro.message)}</td></tr>`;
+      if (!semColunaTipo && /tipo_produto|sku_pai/.test(erro.message || '')) {
+        semColunaTipo = true;
+        return buscar(resetar);
+      }
+      corpoTabela.innerHTML = `<tr><td colspan="11" class="vazio">${esc(erro.message)}</td></tr>`;
     }
   }
 
@@ -441,6 +452,41 @@ export async function render(raiz, ctx) {
     buscar(false).finally(() => { botaoMais.disabled = false; });
   });
   selSituacao.addEventListener('change', () => { situacao = selSituacao.value; buscar(true); });
+
+  const botaoAtualizar = raiz.querySelector('#atualizar-base');
+  if (botaoAtualizar) {
+    botaoAtualizar.addEventListener('click', async () => {
+      if (!window.confirm('Atualizar a base do Cadastro de Produtos a partir do projeto Produtos?\n\n'
+        + 'Entram os produtos novos e os dados são atualizados (incluindo o TIPO). '
+        + 'A Nova Descrição editada manualmente é preservada.')) return;
+      const resultado = raiz.querySelector('#atualizar-resultado');
+      botaoAtualizar.disabled = true;
+      botaoAtualizar.textContent = 'Atualizando…';
+      try {
+        const { data, error } = await sb.rpc('atualizar_cadastro_produtos');
+        if (error) throw error;
+        const r = data || {};
+        const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+        const texto = `Base atualizada a partir de Produtos: ${fmt(r.inseridos)} novo(s), `
+          + `${fmt(r.atualizados)} atualizado(s), ${fmt(r.eans_sincronizados)} EAN(s) secundário(s). `
+          + `Cadastro com ${fmt(r.total_cadastro)} produto(s), ${fmt(r.ativos)} ativo(s), `
+          + `${fmt(r.pai)} PAI e ${fmt(r.filho)} FILHO.`;
+        if (resultado) resultado.textContent = texto;
+        ui.toast('Cadastro de Produtos atualizado a partir de Produtos.');
+        semColunaTipo = false;
+        await buscar(true);
+      } catch (erro) {
+        const texto = /atualizar_cadastro_produtos|tipo_produto|sku_pai/.test(erro.message || '')
+          ? 'A atualização ainda não está ativa na base: rode o SQL cadastro-atualizar-tipo.sql no Supabase e tente de novo.'
+          : erro.message;
+        if (resultado) resultado.textContent = texto;
+        ui.toast(texto, 'erro');
+      } finally {
+        botaoAtualizar.disabled = false;
+        botaoAtualizar.textContent = 'Atualizar';
+      }
+    });
+  }
   selCategoria.addEventListener('change', () => {
     categoriaFiltro = selCategoria.value;
     subcategoriaFiltro = '';
