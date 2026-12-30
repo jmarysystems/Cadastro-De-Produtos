@@ -3,7 +3,7 @@
 // Editar/Excluir mexem só nessa base, nunca em produtos.
 import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261228a';
 import * as ui from '../ui.js?v=20261226i';
-import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261226i';
+import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261230a';
 
 const esc = ui.esc;
 
@@ -16,48 +16,48 @@ const termosBusca = (t) => String(t || '')
 const padraoTermo = (termo) =>
   [...termo].map((ch) => VARIANTES[ch] ? `[${VARIANTES[ch]}]` : ch).join('');
 
-// Aba Regras: as duas regras da NOVA DESCRIÇÃO (documento
-// Regras_Cadastro_de_Produto), no mesmo modelo da aba Regras da
-// Análise de Preço de Venda.
+// Aba Regras: regra única da NOVA DESCRIÇÃO (aprovada em 30/12/2026),
+// no mesmo modelo da aba Regras da Análise de Preço de Venda.
 const REGRAS = [
   {
     numero: '01',
-    titulo: 'Regra 01 — Categoria HORTIFRUTI',
+    titulo: 'Regra única — todos os produtos',
     corpo: `
-      <p><b>NOVA DESCRIÇÃO</b> = Produto + Complemento + Gramatura + UN/KG.</p>
+      <p><b>NOVA DESCRIÇÃO</b> = O que é (produto) + Marca + Gramatura +
+        Complemento.</p>
       <ul>
-        <li>A marca <b>não</b> entra na Nova Descrição dos produtos da
-          categoria HORTIFRUTI (ex.: REPOLHO VERDE KG).</li>
-        <li>A gramatura é extraída da descrição atual e vem antes da
-          unidade (UN/KG) do cadastro.</li>
-      </ul>`,
-  },
-  {
-    numero: '02',
-    titulo: 'Regra 02 — Demais produtos',
-    corpo: `
-      <p><b>NOVA DESCRIÇÃO</b> = Produto + Complemento + Marca + Gramatura + UN/KG.</p>
-      <ul>
+        <li>Vale para <b>todos</b> os produtos, inclusive HORTIFRUTI com
+          marca — inclusive marca genérica do cadastro, como CEASA, CHINA
+          e FRIGORIFICO (ex.: REPOLHO VERDE KG, marca CEASA, vira
+          REPOLHO CEASA KG VERDE).</li>
+        <li>O que é é o produto, e pode ter mais de uma palavra
+          (ex.: LEITE CONDENSADO é o produto e pode não ter complemento).</li>
         <li>A marca vem do cadastro (Marca/Marca fabricante) e é retirada de
-          onde estiver na descrição atual, voltando depois do complemento
-          (ex.: ARROZ BRANCO BLUE VALE 1KG UN).</li>
-        <li>A gramatura é extraída da descrição atual e vem antes da
-          unidade (UN/KG) do cadastro.</li>
+          onde estiver na descrição atual, voltando depois do produto
+          (ex.: ARROZ BLUE VALE BRANCO 1KG vira ARROZ BLUE VALE 1KG BRANCO).</li>
+        <li>UN/KG é a própria gramatura: não vai UN/KG separado no fim. Sem
+          gramatura na descrição e unidade KG, o KG entra como gramatura;
+          unidade UN fica sem gramatura.</li>
       </ul>`,
   },
 ];
 
 const REGRAS_OBSERVACOES = `
   <ul>
-    <li>As regras são avaliadas na ordem <b>01 → 02</b> e vale a <b>primeira
-      regra que se aplicar</b> ao produto. A primeira coluna da tabela
-      (REGRA) mostra, no botão pequeno, o número da regra aplicada na linha;
-      clicar no botão abre esta aba na regra correspondente.</li>
-    <li>Produto + Complemento é o que sobra da descrição atual, na ordem
-      original, depois de retirar marca, gramatura e UN/KG solto.</li>
+    <li>É uma <b>regra única</b> para todos os produtos. A primeira coluna
+      da tabela (REGRA) mostra 01 em todas as linhas; clicar no botão abre
+      esta aba na regra.</li>
+    <li>Separação produto x complemento (critério híbrido): o produto é o
+      que vem <b>antes da marca</b> na descrição atual e o complemento é o
+      que vem <b>depois da marca/gramatura</b>. Com a marca no fim, se o
+      nome da família/subcategoria casar como início mais curto, ele é o
+      produto e o restante vira complemento (ex.: LEITE CONDENSADO
+      INTEGRAL 395G ITALAC vira LEITE CONDENSADO ITALAC 395G INTEGRAL).
+      Com a marca fora da descrição ou no início, o produto é o nome da
+      família/subcategoria se casar como início; senão, a primeira palavra,
+      e o restante é o complemento.</li>
     <li>Gramatura reconhecida na descrição: 1KG, 1,6KG, 85G, 350ML, 2L,
-      3LT, 100MT, 12X350ML etc. (vale a última ocorrência). Sem gramatura
-      na descrição, a Nova Descrição fecha só com a unidade.</li>
+      3LT, 100MT, 12X350ML, C/8UN etc. (vale a última ocorrência).</li>
     <li>Se a Nova Descrição já estiver gravada no produto (edição manual),
       ela é mostrada como está; a regra vale para a sugestão calculada.</li>
     <li>O <b>STATUS</b> é automático: <b>CORRIGIDO</b> quando a Descrição
