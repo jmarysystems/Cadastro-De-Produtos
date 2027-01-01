@@ -1,9 +1,9 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20270101b';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20270101c';
 import * as ui from '../ui.js?v=20261226i';
-import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261230a';
+import { novaDescricao, regraCadastro } from './nova-descricao.js?v=20261230a';
 
 const esc = ui.esc;
 
@@ -60,9 +60,10 @@ const REGRAS_OBSERVACOES = `
       3LT, 100MT, 12X350ML, C/8UN etc. (vale a última ocorrência).</li>
     <li>Se a Nova Descrição já estiver gravada no produto (edição manual),
       ela é mostrada como está; a regra vale para a sugestão calculada.</li>
-    <li>O <b>STATUS</b> é automático: <b>CORRIGIDO</b> quando a Descrição
-      é igual à Nova Descrição exibida e <b>NÃO CORRIGIDO</b> quando são
-      diferentes.</li>
+    <li>O <b>STATUS</b> é manual, com duas opções: <b>CORRIGIDO</b> ou
+      <b>NÃO CORRIGIDO</b>. O valor gravado de cada produto é mantido e só
+      muda ao escolher a outra opção no <b>Editar</b> e salvar; alterar a
+      Descrição ou a Nova Descrição não muda o STATUS.</li>
   </ul>`;
 
 export async function render(raiz, ctx) {
@@ -105,7 +106,7 @@ export async function render(raiz, ctx) {
     const p = comCategoria(p0);
     const regra = String(regraCadastro(p)).padStart(2, '0');
     const nova = p.nova_descricao || novaDescricao(p);
-    const status = statusCorrecao(p.descricao, nova);
+    const status = p.status_correcao === 'CORRIGIDO' ? 'CORRIGIDO' : 'NÃO CORRIGIDO';
     const familia = p.familia_descricao || '';
     return `
     <tr>
@@ -408,9 +409,11 @@ export async function render(raiz, ctx) {
             <label class="campo"><span>Marca</span>
               <select name="marca_id">${opcoesMarca}</select></label>
             ${ui.campoTexto('Marca fabricante', 'marca_fabricante', registro.marca_fabricante || '')}
-            <label class="campo"><span>Status (automático)</span>
-              <input type="text" readonly
-                value="${esc(statusCorrecao(registro.descricao, registro.nova_descricao || novaDescricao(comCategoria(registro))))}"></label>
+            <label class="campo"><span>Status (manual)</span>
+              <select name="status_correcao" required>
+                <option value="CORRIGIDO" ${registro.status_correcao === 'CORRIGIDO' ? 'selected' : ''}>CORRIGIDO</option>
+                <option value="NÃO CORRIGIDO" ${registro.status_correcao === 'CORRIGIDO' ? '' : 'selected'}>NÃO CORRIGIDO</option>
+              </select></label>
           </div>
           <label class="campo"><span>Nova Descrição</span>
             <input type="text" name="nova_descricao"
@@ -432,15 +435,6 @@ export async function render(raiz, ctx) {
       botao.disabled = true;
       botao.textContent = 'Salvando…';
       try {
-        const marcaSelecionada = (marcas || []).find((m) => m.id === d.marca_id);
-        const novaEfetiva = d.nova_descricao || novaDescricao(comCategoria({
-          ...registro,
-          descricao: d.descricao,
-          unidade: d.unidade || 'UN',
-          marca_id: d.marca_id || null,
-          marca_fabricante: d.marca_fabricante || null,
-          arm_marcas: marcaSelecionada ? { descricao: marcaSelecionada.descricao } : null,
-        }));
         await atualizar(TABELA, registro.id, {
           sku: d.sku,
           ean: d.ean || null,
@@ -449,7 +443,7 @@ export async function render(raiz, ctx) {
           marca_id: d.marca_id || null,
           marca_fabricante: d.marca_fabricante || null,
           nova_descricao: d.nova_descricao || null,
-          status_correcao: statusCorrecao(d.descricao, novaEfetiva),
+          status_correcao: d.status_correcao === 'CORRIGIDO' ? 'CORRIGIDO' : 'NÃO CORRIGIDO',
           ativo: !!corpo.querySelector('[name="ativo"]').checked,
           atualizado_em: new Date().toISOString(),
         });
@@ -475,7 +469,7 @@ export async function render(raiz, ctx) {
     botaoAtualizar.addEventListener('click', async () => {
       if (!window.confirm('Atualizar a base do Cadastro de Produtos a partir do projeto Produtos?\n\n'
         + 'Entram os produtos novos e os dados são atualizados (incluindo o TIPO). '
-        + 'A Nova Descrição editada manualmente é preservada.')) return;
+        + 'A Nova Descrição editada manualmente e o Status manual são preservados.')) return;
       const resultado = raiz.querySelector('#atualizar-resultado');
       botaoAtualizar.disabled = true;
       botaoAtualizar.textContent = 'Atualizando…';
