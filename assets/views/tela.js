@@ -1,7 +1,7 @@
 // Cadastro de Produtos: mesma aparência (topo/layout/tabela) da Análise de
 // Preço de Venda, mesmos filtros, com BASE SEPARADA (cadastro_produtos).
 // Editar/Excluir mexem só nessa base, nunca em produtos.
-import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20261228a';
+import { sb, listar, listarTudo, contar, atualizar, excluir } from '../api.js?v=20270101a';
 import * as ui from '../ui.js?v=20261226i';
 import { novaDescricao, regraCadastro, statusCorrecao } from './nova-descricao.js?v=20261230a';
 
@@ -189,7 +189,7 @@ export async function render(raiz, ctx) {
       <p class="sub" id="atualizar-resultado" style="margin:8px 2px 0"></p>
       <div class="tabela-rolagem"><table id="tabela" class="tabela-relatorio">
         <thead><tr><th>Regra</th><th>SKU / EAN</th><th>Categoria</th><th>Subcategoria</th><th>Descrição</th><th>Un.</th>
-          <th>Marca</th><th>Tipo</th><th>Status</th><th>Nova Descrição</th><th></th></tr></thead>
+          <th>Marca</th><th>Tipo</th><th>Status</th><th title="Ordenado por Família e Nova Descrição, de A a Z">Nova Descrição ↑</th><th></th></tr></thead>
         <tbody><tr><td colspan="11" class="carregando">Carregando…</td></tr></tbody>
       </table></div>
       <div class="linha-acoes" style="margin-top:12px;justify-content:center">
@@ -257,9 +257,21 @@ export async function render(raiz, ctx) {
     b.addEventListener('click', () => ativarAba(b.dataset.aba));
   }
 
+  const chaveOrdem = (t) => String(t || '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toUpperCase();
   function desenhar() {
-    corpoTabela.innerHTML = carregados.length
-      ? carregados.map(linhaDe).join('')
+    const ordenados = [...carregados].sort((a, b) => {
+      const pa = comCategoria(a); const pb = comCategoria(b);
+      const fam = chaveOrdem(pa.familia_descricao || '\uffff')
+        .localeCompare(chaveOrdem(pb.familia_descricao || '\uffff'), 'pt-BR');
+      if (fam) return fam;
+      const novaA = a.nova_descricao || novaDescricao(pa);
+      const novaB = b.nova_descricao || novaDescricao(pb);
+      return chaveOrdem(novaA).localeCompare(chaveOrdem(novaB), 'pt-BR', { numeric: true })
+        || String(a.sku).localeCompare(String(b.sku), 'pt-BR', { numeric: true });
+    });
+    corpoTabela.innerHTML = ordenados.length
+      ? ordenados.map(linhaDe).join('')
       : `<tr><td colspan="11" class="vazio">${
         (termoSku || termoEan || termoDescricao || termoMarca) ? 'Nenhum produto encontrado para esse filtro.' : 'Nenhum produto cadastrado.'
       }</td></tr>`;
@@ -277,8 +289,13 @@ export async function render(raiz, ctx) {
 
     const opcoes = {
       select: 'id, sku, ean, descricao, unidade, ativo, categoria_id, subcategoria_id, familia_id, marca_id, marca_fabricante, nova_descricao, status_correcao'
-        + (semColunaTipo ? '' : ', tipo_produto, sku_pai') + ', arm_marcas(descricao)',
-      ordem: 'sku',
+        + (semColunaTipo ? '' : ', tipo_produto, sku_pai') + ', arm_marcas(descricao), arm_familias(descricao)',
+      // Família A-Z (sem família por último), depois produtos A-Z.
+      ordens: [
+        { campo: 'arm_familias(descricao)', asc: true, nullsFirst: false },
+        { campo: 'descricao', asc: true },
+        { campo: 'sku', asc: true },
+      ],
       limite: TAMANHO,
       offset: carregados.length,
     };
