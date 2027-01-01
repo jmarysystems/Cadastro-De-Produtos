@@ -103,6 +103,10 @@ function aplicarFiltros(q, opcoes) {
 export async function listar(tabela, opcoes = {}) {
   let q = aplicarFiltros(sb.from(tabela).select(opcoes.select || '*'), opcoes);
   if (opcoes.ordem) q = q.order(opcoes.ordem, { ascending: opcoes.asc !== false });
+  // ordens múltiplas: [{ campo, asc, nullsFirst }] (ex.: família, descrição, sku)
+  for (const o of opcoes.ordens || []) {
+    q = q.order(o.campo, { ascending: o.asc !== false, nullsFirst: !!o.nullsFirst });
+  }
 
   if (opcoes.offset) {
     const fim = opcoes.offset + (opcoes.limite || 100) - 1;
